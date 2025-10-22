@@ -1,0 +1,30 @@
+services:
+  redis:
+    image: redis:7
+    container_name: project_redis
+    ports:
+      - "6379:6379"
+
+  notification-api:
+    build: ./notification-api
+    container_name: notification-api
+    env_file: ./notification-api/.env
+    environment:
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - API_BASE_URL=http://donation-api:5000
+    ports:
+      - "5001:5001"
+    depends_on:
+      - redis
+
+  notification-worker:
+    build:
+      context: ./Notification-asynchrony
+    container_name: notification-worker
+    env_file: ./notification-api/.env
+    environment:
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - API_BASE_URL=http://donation-api:5000
+    depends_on:
+      - redis
+      - notification-api

@@ -1,0 +1,5 @@
+celery[redis]==5.4.7
+requests==2.31.0
+python-dotenv==1.0.0
+# opcional (si quieres usar monitoring/metrics en el worker)
+prometheus-client==0.16.0
