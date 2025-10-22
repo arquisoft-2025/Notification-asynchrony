@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  notification_async:
+    image: redis:7-alpine
+    container_name: notification_async
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks:
+      - notification-network
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: notification_rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      - RABBITMQ_DEFAULT_USER=guest
+      - RABBITMQ_DEFAULT_PASS=guest
+    networks:
+      - notification-network
+
+  notification_worker:
+    build: .
+    container_name: notification_worker
+    depends_on:
+      - notification_async
+      - rabbitmq
+    environment:
+      - CELERY_BROKER_URL=amqp://guest:guest@rabbitmq:5672//
+      - CELERY_RESULT_BACKEND=redis://notification_async:6379/1
+      - NOTIFICATION_API_URL=http://notification-api:5001
+      - API_BASE_URL=http://donation-api:5000
+      # MAIL_USERNAME and MAIL_PASSWORD should be provided in env_file or host env
+    command: celery -A tasks.celery worker --loglevel=info
+    networks:
+      - notification-network
+
+  notification_broker_api:
+    build: .
+    container_name: notification_broker_api
+    depends_on:
+      - notification_async
+      - rabbitmq
+    environment:
+      - RABBIT_HOST=rabbitmq
+      - RABBIT_PORT=5672
+      - RABBIT_USER=guest
+      - RABBIT_PASS=guest
+      - NOTIFICATION_QUEUE=notification_queue
+      - ENQUEUE_PORT=5002
+    ports:
+      - "5002:5002"
+    command: python enqueue_api.py
+    networks:
+      - notification-network
+
+networks:
+  notification-network:
+    driver: bridge

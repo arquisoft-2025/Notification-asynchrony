@@ -1,4 +1,4 @@
-from .celery_app import celery
+from celery_app import celery
 import os
 import requests
 import smtplib
@@ -36,7 +36,29 @@ def send_notification(self, payload):
 
     # 1) Enviar email vía SMTP
     if not MAIL_USERNAME or not MAIL_PASSWORD:
-        logger.warning("Mail credentials missing, skipping email send")
+        # Try Mailjet fallback
+        mj_pub = os.getenv('MAILJET_API_KEY_PUBLIC')
+        mj_priv = os.getenv('MAILJET_API_KEY_PRIVATE')
+        if mj_pub and mj_priv:
+            try:
+                payload = {
+                    "Messages": [
+                        {
+                            "From": {"Email": os.getenv('MAIL_SENDER') or 'no-reply@example.com'},
+                            "To": [{"Email": email}],
+                            "Subject": "¡Alguien está interesado en tu donación!",
+                            "TextPart": f"Hola, alguien se interesó en tu donación. ID: {donation_id}"
+                        }
+                    ]
+                }
+                r = requests.post("https://api.mailjet.com/v3.1/send", json=payload, auth=(mj_pub, mj_priv), timeout=10)
+                r.raise_for_status()
+                logger.info("Email enviado a %s via Mailjet", email)
+            except Exception as exc:
+                logger.exception("Error enviando email via Mailjet: %s", exc)
+                raise
+        else:
+            logger.warning("Mail credentials missing, skipping email send")
     else:
         try:
             msg = EmailMessage()
